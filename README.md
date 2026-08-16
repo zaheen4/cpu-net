@@ -1,14 +1,18 @@
-# System & Network (`cpu-net`)
+# Network Speed (`cpu-net`)
 
-A `bar-widget` plugin for the Omarchy Quattro shell (Quickshell). Shows CPU,
-GPU, and memory percentages plus live network speed in the bar, with a details
-panel covering swap, disk, top processes, and network traffic.
+A `bar-widget` plugin for the Omarchy Quattro shell (Quickshell). Shows live
+network download/upload speed in the bar as a compact, jump-free meter.
 
-Built from the waybar-era `net_speed.sh` and `system_info.py` scripts: same
-data sources (`/proc/net/dev`, `ping`, `nvidia-smi`/`rocm-smi`, `/proc/*`),
-now emitting clean JSON that the Quickshell UI renders natively.
+This is a **net-only** fork of [`jcnecio/cpu-net`](https://github.com/jcnecio/cpu-net):
 
-<img width="392" height="892" alt="screenshot-2026-08-15_18-15-10" src="https://github.com/user-attachments/assets/748f210b-7b6e-4a2f-8e55-a8b445dc3d86" />
+- The details panel and CPU/GPU/RAM polling (`system_info.py`) are removed —
+  use btop for system details. The widget only runs `net_speed.sh`, which reads
+  `/proc/net/dev` deltas.
+- No `ping` every poll: latency is dropped, so the meter does no network traffic.
+- Fixed-width parts keep the bar slot from resizing when a rate changes length
+  (`340K` → `1.2M`).
+- Bar text uses the bar's foreground color, matching the surrounding icons.
+- Any click forces an immediate refresh; hovering shows a rate tooltip.
 
 ## Install
 
@@ -23,31 +27,21 @@ omarchy bar move cpu-net --section right
 
 ## Usage
 
-- **Left click** toggles the details panel.
-- **Right click** forces an immediate refresh.
-- **Escape** closes the panel; **Tab** switches to the adjacent panel.
-- `omarchy-shell shell summon cpu-net '{}'` opens it via IPC.
+- **Hover** shows `↓ download/s  ↑ upload/s`.
+- **Any click** forces an immediate refresh.
 
 ## Configure
 
 Polling interval (ms) is tunable per-widget in `~/.config/omarchy/shell.json`:
 
 ```json
-{ "id": "cpu-net", "interval": 2500 }
+{ "id": "cpu-net", "interval": 3500 }
 ```
 
 ## Data sources
 
-- `system_info.py` — pure Python stdlib: `/proc/stat` (CPU), `/proc/meminfo`
-  (RAM/swap), `shutil.disk_usage` (disk), `/proc/[pid]/statm` (top processes),
-  `/proc/uptime`, and `nvidia-smi` / `rocm-smi` for the GPU when present.
-- `net_speed.sh` — `ip route get` for the interface, `/proc/net/dev` deltas for
-  download/upload, `ping` for latency. No `bc`.
-
-## Dependencies
-
-None. No `bc`, no `psutil`, no third-party Python packages. The only optional
-tooling is `nvidia-smi` (NVIDIA) or `rocm-smi` (AMD) for GPU metrics.
+- `net_speed.sh` — default-route interface from `/proc/net/route`,
+  `/proc/net/dev` deltas for download/upload. No `bc`, no network traffic.
 
 ## Remove
 

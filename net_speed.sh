@@ -2,15 +2,15 @@
 
 # ==============================================================================
 # NETWORK SPEED METRICS
-# Reads /proc/net/dev deltas for download/upload, pings 1.1.1.1 for latency.
-# Emits clean JSON for the Quickshell bar widget (no bc, no jq):
-#   {"interface":"wlan0","downKBs":1234,"upKBs":234,"pingMs":12,"connected":true}
+# Reads /proc/net/dev deltas for download/upload. Emits clean JSON for the
+# Quickshell bar widget (no bc, no jq):
+#   {"interface":"wlan0","downKBs":1234,"upKBs":234,"pingMs":null,"connected":true}
 # ==============================================================================
 
 STATH="/proc/net/dev"
-ROUTE_IP="1.1.1.1"
 
-INTERFACE=$(ip route get "$ROUTE_IP" 2>/dev/null | awk '{print $5; exit}')
+# Default-route interface straight from /proc (no `ip` fork).
+INTERFACE=$(awk 'NR>1 && $2=="00000000" {print $1; exit}' /proc/net/route)
 # Sanitize for safe JSON output (interface names are alnum/-/_/. in practice).
 INTERFACE=$(printf '%s' "$INTERFACE" | tr -cd '[:alnum:]._-')
 [ -z "$INTERFACE" ] && INTERFACE="unknown"
@@ -28,15 +28,5 @@ fi
 [ "$DOWNS" -lt 0 ] && DOWNS=0
 [ "$UPS" -lt 0 ] && UPS=0
 
-# Latency. "null" when the host is unreachable or no route exists.
-PING=$(ping -c 1 -W 1 "$ROUTE_IP" 2>/dev/null | grep 'time=' | awk -F'time=' '{print $2}' | cut -d' ' -f1 | cut -d. -f1)
-if [ -n "$PING" ]; then
-  PING_JSON="$PING"
-  CONNECTED=true
-else
-  PING_JSON=null
-  CONNECTED=false
-fi
-
-printf '{"interface":"%s","downKBs":%d,"upKBs":%d,"pingMs":%s,"connected":%s}\n' \
-  "$INTERFACE" "$DOWNS" "$UPS" "$PING_JSON" "$CONNECTED"
+printf '{"interface":"%s","downKBs":%d,"upKBs":%d,"pingMs":null,"connected":%s}\n' \
+  "$INTERFACE" "$DOWNS" "$UPS" "$([ "$INTERFACE" != "unknown" ] && echo true || echo false)"

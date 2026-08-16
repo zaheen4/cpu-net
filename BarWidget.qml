@@ -5,107 +5,52 @@ import qs.Commons
 import qs.Ui
 import "Model.js" as Model
 
-// System & Network bar widget: CPU/GPU/memory percentages plus live network
-// speed, polled from the bundled system_info.py and net_speed.sh scripts.
-// Left click toggles the details panel (Panel.qml), right/middle click forces
-// a refresh. The panel is loaded via a Loader and injected with the bar,
-// settings, and anchor so Quattro's popout lifecycle applies.
+// Network speed meter for the bar: live download/upload rates from
+// net_speed.sh, rendered as fixed-width parts so the slot never resizes.
+// Any click forces a refresh; hover shows the rate tooltip. No panel/sys
+// polling -- btop covers system details.
 BarWidget {
   id: root
   moduleName: "cpu-net"
 
-  property var sysData: null
   property var netData: null
   property bool interactive: true
   property bool concealed: false
 
-  // Resolve the bundled scripts from this plugin's own directory.
-  readonly property string sysScript: Qt.resolvedUrl("system_info.py").toString().replace(/^file:\/\//, "")
   readonly property string netScript: Qt.resolvedUrl("net_speed.sh").toString().replace(/^file:\/\//, "")
 
   readonly property var parts: {
-    var all = Model.sysParts(root.sysData).concat(Model.netParts(root.netData))
-    // Vertical bars get a single compact slot: CPU only.
-    return root.vertical ? all.slice(0, 1) : all
+    return Model.netParts(root.netData)
   }
   readonly property string barLabelText: Model.barText(parts)
   readonly property bool hasVisualContent: barLabelText !== ""
 
-  // ---- Panel lifecycle. Shape contract for shell.summon/hide/toggle
-  //      routing (Bar.findPanelWidget requires open/close/opened).
-  readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
-
-  function open() {
-    if (panelLoader.item) panelLoader.item.open()
-  }
-
-  function close() {
-    if (panelLoader.item) panelLoader.item.close()
-  }
-
-  function toggle() {
-    if (panelLoader.item) panelLoader.item.toggle()
-  }
-
-  readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
-
-  function closeForPopoutSwitch() {
-    if (panelLoader.item) panelLoader.item.closeForPopoutSwitch()
-  }
-
-  function injectPanel() {
-    var target = panelLoader.item
-    if (!target) return
-    if ("bar" in target) target.bar = root.bar
-    if ("settings" in target) target.settings = root.settings
-    if ("anchorItem" in target) target.anchorItem = root
-    if ("hostWidget" in target) target.hostWidget = root
-  }
-
-  // ---- Data polling -------------------------------------------------------
-
   function refresh() {
-    if (!sysProc.running) sysProc.running = true
     if (!netProc.running) netProc.running = true
   }
 
-  // ---- Custom bar button (multi-color parts, so no single-label WidgetButton)
-  signal pressed(int button)
-
   function triggerPress(button) {
     if (root.bar) root.bar.hideTooltip(root)
-    if (button === Qt.LeftButton) root.toggle()
-    root.pressed(button)
+    root.refresh()
   }
 
   readonly property bool tooltipHovered: visible && interactive && !concealed && mouseArea.containsMouse
 
   function updateTooltip() {
-    if (root.bar) root.bar.showTooltip(root, Model.summary(root.sysData, root.netData))
-  }
-
-  property var registeredBar: null
-  function syncClickRegistration() {
-    if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(root)
-    registeredBar = root.bar
-    if (registeredBar && registeredBar.registerClickTarget) registeredBar.registerClickTarget(root)
+    var net = root.netData || {}
+    var down = Math.max(0, Number(net.downKBs) || 0)
+    var up = Math.max(0, Number(net.upKBs) || 0)
+    var line = "↓ " + Model.fmtRate(down) + "/s   ↑ " + Model.fmtRate(up) + "/s"
+    if (root.bar) root.bar.showTooltip(root, line)
   }
 
   visible: hasVisualContent
-  implicitWidth: contentRow.implicitWidth + Style.spaceReal(14)
+  implicitWidth: contentRow.implicitWidth + Style.spaceReal(2)
   implicitHeight: barSize
 
-  onBarChanged: syncClickRegistration()
-  onSysDataChanged: updateTooltip()
   onNetDataChanged: updateTooltip()
 
-  Component.onCompleted: {
-    syncClickRegistration()
-    refresh()
-  }
-  Component.onDestruction: if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(root)
-
-  onOpenedChanged: if (opened) refresh()
+  Component.onCompleted: refresh()
 
   Timer {
     id: pollTimer
@@ -113,15 +58,6 @@ BarWidget {
     running: true
     repeat: true
     onTriggered: root.refresh()
-  }
-
-  Process {
-    id: sysProc
-    command: ["python3", root.sysScript]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.sysData = Model.parseJson(text)
-    }
   }
 
   Process {
@@ -133,43 +69,40 @@ BarWidget {
     }
   }
 
-  Loader {
-    id: panelLoader
-    active: true
-    source: Qt.resolvedUrl("Panel.qml")
-    visible: false
-    onLoaded: {
-      root.injectPanel()
-      Qt.callLater(root.injectPanel)
-    }
-  }
-
   IpcHandler {
     target: root.moduleName
 
     function refresh() { root.broadcast("refresh") }
-    function open() { root.open() }
-    function close() { root.close() }
-    function show() { root.open() }
-    function hide() { root.close() }
-    function toggle() { root.toggle() }
   }
 
   Row {
     id: contentRow
     anchors.centerIn: parent
-    spacing: Style.space(7)
+    spacing: Style.space(0)
+
+    // Invisible probe: fixed width for each part so the slot never resizes
+    // when a rate changes length (e.g. "340K" -> "1.2M").
+    Text {
+      id: partWidthProbe
+      visible: false
+      text: "↓ 99.9M"
+      font.family: root.bar ? root.bar.fontFamily : Style.font.family
+      font.pixelSize: Style.font.body
+      renderType: Text.NativeRendering
+    }
 
     Repeater {
       model: root.parts
 
       Text {
         required property var modelData
+        width: partWidthProbe.implicitWidth
         text: modelData.icon + " " + modelData.text
-        color: modelData.color
+        color: root.bar ? root.bar.barForeground : modelData.color
         font.family: root.bar ? root.bar.fontFamily : Style.font.family
         font.pixelSize: Style.font.body
         renderType: Text.NativeRendering
+        horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
       }
     }
@@ -185,8 +118,7 @@ BarWidget {
     onEntered: root.updateTooltip()
     onExited: if (root.bar) root.bar.hideTooltip(root)
     onClicked: function(mouse) {
-      if (mouse.button === Qt.RightButton || mouse.button === Qt.MiddleButton) root.refresh()
-      else root.triggerPress(mouse.button)
+      root.triggerPress(mouse.button)
     }
   }
 }

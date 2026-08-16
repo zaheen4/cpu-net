@@ -90,12 +90,9 @@ function netParts(net) {
   var down = Math.max(0, Number(net.downKBs) || 0)
   var up = Math.max(0, Number(net.upKBs) || 0)
 
-  var downColor = down === 0 ? COLORS.downIdle : (down < 500 ? COLORS.down : COLORS.downHot)
-  var eq = down === 0 ? "" : (down < 500 ? "▂" : "▇")
-
   return [
-    { icon: (ICONS.down + (eq ? " " + eq : "")), color: downColor, text: fmtRate(down) },
-    { icon: ICONS.up, color: COLORS.up, text: fmtRate(up) }
+    { icon: "↓", color: COLORS.down, text: fmtRate(down) },
+    { icon: "↑", color: COLORS.up, text: fmtRate(up) }
   ]
 }
 
