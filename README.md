@@ -32,7 +32,8 @@ omarchy bar move cpu-net --section right
 
 ## Configure
 
-Polling interval (ms) is tunable per-widget in `~/.config/omarchy/shell.json`:
+Polling interval (ms) is tunable per-widget in `~/.config/omarchy/shell.json`
+(default is 2500):
 
 ```json
 { "id": "cpu-net", "interval": 3500 }
